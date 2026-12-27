@@ -1568,7 +1568,11 @@ class App(tk.Tk):
         ids = list(sel)
         # ★ lib_path() 内部读的是 tk.StringVar —— 必须在主线程取好再交给工作线程，
         #   工作线程碰 Tk 会抛 "main thread is not in main loop"
-        lib = Path(self.lib_path())
+        raw = self.lib_path()
+        if not raw:
+            self._modal("曲库目录", "请先在设置中填写或选择曲库目录。", kind="warn")
+            return
+        lib = Path(raw)
 
         def work():
             n = len(ids)
@@ -1759,7 +1763,7 @@ class App(tk.Tk):
         title("曲库目录", "相对程序目录，也可以填绝对路径")
         row = tk.Frame(f, bg=t["card"])
         row.pack(fill="x", pady=(SP["sm"], 0))
-        self.var_lib = tk.StringVar(value=str(library.resolve_lib_dir(self.cfg["lib_dir"], ROOT)))
+        self.var_lib = tk.StringVar(value=self.cfg["lib_dir"].strip() or cfgmod.DEFAULT["lib_dir"])
         ttk.Entry(row, textvariable=self.var_lib).pack(side="left", fill="x", expand=True)
         PillButton(row, "更换目录", command=self.pick_dir).pack(side="left", padx=SP["sm"])
         PillButton(row, "刷新", command=self.refresh_library,
@@ -1789,7 +1793,8 @@ class App(tk.Tk):
     def _sync_settings(self):
         # 有些控件只在设置页建好后才存在，切页前调用要防一手
         try:
-            self.cfg["lib_dir"] = self.var_lib.get().strip()
+            if raw := self.var_lib.get().strip():
+                self.cfg["lib_dir"] = raw
             self.cfg["mapping"] = self.var_map.get()
             self.cfg["hotkeys"] = bool(self.var_hotkeys.get())
             self.cfg["park_cursor"] = bool(self.var_park.get())
@@ -1854,7 +1859,9 @@ class App(tk.Tk):
 
     # ── 曲库 ───────────────────────────────────────────────────────
     def lib_path(self) -> str:
-        return self.var_lib.get().strip()
+        # 输入框和配置保留相对路径，实际读写统一按程序目录解析。
+        raw = self.var_lib.get().strip()
+        return str(library.resolve_lib_dir(raw, ROOT)) if raw else ""
 
     def _ensure_starter_song(self):
         """曲库空的时候放一首示例曲进去。
@@ -1883,7 +1890,11 @@ class App(tk.Tk):
         if self.player.is_running:
             self.say("演奏中不能换曲库，先停止。", "warn")
             return
-        self.lib_all = library.list_library_all(self.lib_path())
+        lib = self.lib_path()
+        if not lib:
+            self._modal("曲库目录", "请先填写或选择曲库目录。", kind="warn")
+            return
+        self.lib_all = library.list_library_all(lib)
         self.files = [p for p, _ in self.lib_all]     # ★ 全部可弹（含分类里的）
         self.tree.delete(*self.tree.get_children())
         n_intro = 0

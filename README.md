@@ -17,23 +17,22 @@
 
 **不想装 Python 的（推荐）**：到 Releases 页面下载 exe，双击就能用。
 
-<https://github.com/xkrmand-web/delta-harmonica/releases>
+<https://github.com/Elaistra/delta-harmonica/releases>
 
-下载下来的文件名是 `delta-harmonica-v1.0.0.exe` —— **GitHub 的 Release 附件不支持中文
-文件名**（传上去会被强制改成 `default.exe`），所以附件名用了英文；程序本身、窗口标题
-和曲库文件夹仍然是中文的。
+v1.0.0 的附件是 `delta-harmonica-v1.0.0.exe`。已发布的 exe 不含后续源码修复，
+包括下文的曲库路径修复。要用这些修复，请按下方步骤运行源码。
 
 第一次打开时，程序会在 exe 旁边自动建一个「曲库」文件夹，并放进一首示例曲（小星星），
 所以**双击之后立刻就有东西可弹**。想弹别的曲子：进「内置社区分享库」页搜索下载，
 或者把自己的 `.mid` 文件丢进那个「曲库」文件夹里。
 
-Windows 可能会弹"未知发布者"的警告（这是没有购买代码签名证书的必然结果，点"仍要运行"
-即可）；少数杀毒软件会误报 PyInstaller 打包的程序，需要加白名单。
+如果 Windows 提示“未知发布者”或安全软件报警，请先核实文件来源。不能确认时不要运行。
 
 **想看源码或改代码的**：
 
 ```bash
-git clone https://github.com/xkrmand-web/delta-harmonica.git
+git clone https://github.com/Elaistra/delta-harmonica.git
+cd delta-harmonica
 ```
 
 也可以直接在 Releases 页面下载源码压缩包，或者在仓库页点 Code → Download ZIP。
@@ -45,7 +44,7 @@ git clone https://github.com/xkrmand-web/delta-harmonica.git
 需要 Python 3.11 以上（实测 3.13 通过）。不需要安装任何第三方库。
 
 ```bash
-python -m hca.ui              # 图形界面（也可以直接双击 run.bat）
+python -m hca.ui              # 图形界面（也可以双击 启动-不提权.bat）
 python -m hca.ui --selftest   # 界面自检：不开窗口、不发按键
 python -m hca.cli --list      # 命令行：列出曲库
 python -m hca.cli --song 晴天 --dry-run      # 预演：只打印要按什么，不发键
@@ -154,6 +153,11 @@ python verify/redline_check.py --selftest  # 先证明检查器真的抓得到�
 - **内置社区分享库页**：搜索 B 站三角洲口琴谱社区，列下载量/点赞，下载后转成 MIDI 存入曲库
 
 ### 曲库管理
+
+源码版默认读取项目上一级的 `曲库` 文件夹，exe 默认读取同级的 `曲库` 文件夹。
+在新版源码的「设置 → 曲库目录」里，填入相对路径后点「刷新」，程序会从项目根目录找文件，
+不受启动时工作目录的影响。也可以点「更换目录」选择绝对路径。输入框留空时会提示重新选择，
+不会去扫描启动目录。
 
 命名、分类、批量删除、批量入夹。分类就是曲库下的子文件夹（旧版和游戏只读一层，  
 看不到子文件夹里的曲子，正好当仓库用；本程序两层扫描，照常可选可弹）。  
