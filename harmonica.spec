@@ -11,7 +11,30 @@
     web/       自建网页口琴（验证"扫描码 → e.code"用），run.bat 菜单第 8 项会打开它。
 """
 
+from pathlib import Path
+from runpy import run_path
+
 from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.win32.versioninfo import (
+    FixedFileInfo, StringFileInfo, StringStruct, StringTable,
+    VarFileInfo, VarStruct, VSVersionInfo,
+)
+
+release = run_path(str(Path(SPECPATH) / "hca" / "__init__.py"))["__version__"]
+file_version = (*map(int, release.split(".")), 0)
+version_info = VSVersionInfo(
+    ffi=FixedFileInfo(filevers=file_version, prodvers=file_version),
+    kids=[
+        StringFileInfo([StringTable("080404B0", [
+            StringStruct("FileDescription", "三角洲口琴自动演奏"),
+            StringStruct("FileVersion", release),
+            StringStruct("ProductName", "三角洲口琴自动演奏"),
+            StringStruct("ProductVersion", release),
+            StringStruct("OriginalFilename", f"delta-harmonica-v{release}.exe"),
+        ])]),
+        VarFileInfo([VarStruct("Translation", [0x0804, 1200])]),
+    ],
+)
 
 # tkinter 的子模块（ttk 等）要显式收集，否则打包后会 ImportError
 hiddenimports = collect_submodules("hca") + [
@@ -24,6 +47,7 @@ hiddenimports = collect_submodules("hca") + [
 datas = [
     ("mapping", "mapping"),
     ("web", "web"),
+    ("LICENSE", "."),
 ]
 
 a = Analysis(
@@ -51,6 +75,7 @@ exe = EXE(
     a.datas,
     [],
     name="三角洲口琴自动演奏",
+    version=version_info,
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

@@ -43,7 +43,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import filedialog, ttk
 
-from . import bili
+from . import __version__, bili
 from . import config as cfgmod
 from . import favorites as favmod
 from . import glass
@@ -846,7 +846,7 @@ class App(tk.Tk):
                       font=(t["font"], 18, "bold"), fill=t["accent"], tags="pill")
         c.create_text(x + pad + 30, y + pad + 10, anchor="w", text="三角洲口琴自动演奏",
                       font=(t["font"], t["size_title"], "bold"), fill=t["ink"], tags="pill")
-        c.create_text(x + pad + 30, y + pad + 28, anchor="w", text="新版 · 自研内核",
+        c.create_text(x + pad + 30, y + pad + 28, anchor="w", text=f"v{__version__} · 自研内核",
                       font=(t["font"], t["size_sm"]), fill=t["ink_faint"], tags="pill")
         c.create_line(x + pad, y + pad + 46, x + w - pad, y + pad + 46,
                       fill=t["line"], width=1, tags="pill")
@@ -2849,17 +2849,24 @@ class App(tk.Tk):
 # ══════════════════════════════════════════════════════════════════════
 def selftest(out_path: str | None = None) -> int:
     import tempfile
-    res: dict = {"ok": False, "checks": []}
+    with tempfile.TemporaryDirectory(prefix="hca_selftest_") as directory:
+        return _selftest(Path(directory), out_path)
+
+
+def _selftest(work: Path, out_path: str | None) -> int:
+    res: dict = {"version": __version__, "ok": False, "checks": []}
 
     def chk(name, cond, detail=""):
         res["checks"].append({"name": name, "pass": bool(cond), "detail": detail})
         return bool(cond)
 
-    tmp_cfg = Path(tempfile.mkdtemp(prefix="hca_selftest_")) / "hca.json"
-    app = App(dry=True, cfg_path=tmp_cfg)
+    # 自检用自己的空曲库，不扫描或改写 exe 旁边的曲库，也不抢占用户热键。
+    tmp_cfg = work / "hca.json"
+    cfg = cfgmod.load(tmp_cfg)
+    cfg.update(lib_dir=str(work / "曲库"), hotkeys=False)
+    app = App(cfg=cfg, dry=True, cfg_path=tmp_cfg)
     app.withdraw()
     states: list[str] = []
-    demo_path: Path | None = None
     try:
         app.update()
         app.geometry("1080x720")
@@ -2867,16 +2874,11 @@ def selftest(out_path: str | None = None) -> int:
         app._draw_shell()
         app.update()
 
-        if not app.files:
-            # 曲库是空的（刚 clone 下来就是这种情况）：临时放一首进去，
-            # 让自检在任何机器上都能跑完，finally 里会删掉，不留在用户曲库里。
-            lib = Path(app.lib_path())
-            lib.mkdir(parents=True, exist_ok=True)
-            demo_path = lib / "_selftest_demo.mid"
-            demo_path.write_bytes(_simple_midi([(60, 1), (62, 1), (64, 1), (65, 1)]))
-            app.refresh_library()
-        chk("曲库已加载", len(app.files) > 0, f"{len(app.files)} 首")
+        chk("空曲库首次启动生成示例", len(app.files) == 1 and Path(app.files[0]).parent == work / "曲库")
         chk("用的是临时配置（不碰用户的）", app.cfg_path == tmp_cfg, str(app.cfg_path))
+        chk("两份键位映射可加载", all(name in list_mappings() and load_mapping(name).keys
+                                  for name in ("web_harmonica", "delta_force")))
+        chk("网页资源已带上", (HERE.parent / "web" / "harmonica.html").is_file())
         chk("玻璃外观探测有结果", "backdrop" in app.glass_info,
             f"亚克力={app.glass_info.get('backdrop')} 圆角={app.glass_info.get('corners')} "
             f"边框={app.glass_info.get('frame')}")
@@ -2995,11 +2997,23 @@ def selftest(out_path: str | None = None) -> int:
             f"{len(app.fav_tree.get_children())} 行")
 
         # ── 曲库文件操作（函数级测试全部用临时目录，绝不碰真实 sings/）──
-        import tempfile
         chk("收藏夹右栏已填充",
             len(app.fav_songs.get_children()) == len(app.lib_all),
             f"{len(app.fav_songs.get_children())}/{len(app.lib_all)}")
-        tmp_lib = Path(tempfile.mkdtemp(prefix="mg_test_"))
+        app.fav_query.set("没有这个收藏夹")
+        chk("找不到时列表为空", not app.fav_songs.get_children())
+        app.fav_query.set("测试夹")
+        chk("按收藏夹名搜索", app.fav_songs.get_children() == (app.files[0],))
+        missing = "已移走.mid"
+        app._save_favs(favmod.add_songs(favs, "测试夹", [missing])[0])
+        app.fav_songs.selection_set(app.files[0])
+        app.fav_missing_check.invoke()
+        chk("只看失效且隐藏行不再选中", app.fav_songs.get_children() == ("miss::" + missing,)
+            and not app.fav_songs.selection())
+        app._clear_fav_filter()
+        chk("清除筛选恢复列表", len(app.fav_songs.get_children()) == 2)
+        tmp_lib = work / "文件操作"
+        tmp_lib.mkdir()
         (tmp_lib / "a.mid").write_bytes(b"MThd")
         (tmp_lib / "b.mid").write_bytes(b"MThd")
         renamed = library.rename_song(tmp_lib / "a.mid", "新名字")
@@ -3057,11 +3071,6 @@ def selftest(out_path: str | None = None) -> int:
             app.destroy()
         except Exception:
             pass
-        if demo_path is not None:
-            try:
-                demo_path.unlink(missing_ok=True)      # 别把自检用的曲子留在用户曲库里
-            except OSError:
-                pass
 
     text = json.dumps(res, ensure_ascii=False, indent=1)
     # ★ 打包成 exe 后 stdout 可能是 GBK（结果里有 − 这类字符会直接 UnicodeEncodeError），
@@ -3091,7 +3100,7 @@ def main(argv=None) -> int:
         # 把完整堆栈落到程序目录的 crash.log，再弹一个系统对话框告知位置。
         tb = traceback.format_exc()
         try:
-            log = Path(__file__).resolve().parent.parent / "crash.log"
+            log = ROOT / "crash.log"
             log.write_text(tb, encoding="utf-8")
         except Exception:
             log = Path(os.path.join(os.environ.get("TEMP", "."), "hca_crash.log"))

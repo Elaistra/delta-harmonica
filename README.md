@@ -1,5 +1,9 @@
 # 三角洲口琴自动演奏
 
+**[下载 Windows x64 单文件版 v1.1.0（.exe）](https://github.com/Elaistra/delta-harmonica/releases/download/v1.1.0/delta-harmonica-v1.1.0.exe)** · [版本说明与 SHA-256 校验值](https://github.com/Elaistra/delta-harmonica/releases/tag/v1.1.0)
+
+下载后放进一个可以写入的文件夹，双击即可启动，无需安装 Python。收藏搜索、只看失效记录和曲库路径修复都已打进这个版本。
+
 自动演奏程序：读 MIDI 曲库，编译成按键动作，再用 Windows 的 `SendInput` 发给屏幕上的口琴。  
 纯 Python 标准库写成，零第三方依赖。
 
@@ -7,26 +11,22 @@
 
 它和原来的 `口琴自动演奏器.exe` 是完全分开的两个程序，各自独立运行、互不影响：
 
-- 原程序是打包好的单个 exe，改不了；本程序是 Python 源码，可以随便改
-- 两者共用同一个曲库目录，但**配置各管各的**（本程序用 `hca.json`，不碰原程序的配置）
+- 本项目提供单文件 exe 和 Python 源码
+- 两者可以共用同一个曲库目录，但**配置各管各的**（本程序用 `hca.json`，不碰原程序的配置）
 - 内部代码包名叫 `hca`（harmonica autoplay 的缩写），只是技术细节
 
 ---
 
 ## 怎么拿到
 
-**不想装 Python 的（推荐）**：到 Releases 页面下载 exe，双击就能用。
+从上方链接下载，或在 [最新版本](https://github.com/Elaistra/delta-harmonica/releases/latest) 的 **Assets** 里选 `.exe`。日常使用只需要这一个文件。
 
-<https://github.com/Elaistra/delta-harmonica/releases>
+- **第一次使用**，双击 exe，程序会在旁边创建「曲库」文件夹并放入示例曲。把自己的 `.mid` 文件放进去，回到「设置 → 曲库目录」点「刷新」。
+- **从 v1.0.0 升级**，先退出旧版，备份 `hca.json` 和曲库。把新 exe 放在旧 exe 旁边，双击新版，左上角应显示 v1.1.0。不要同时开两个版本。
+- **换目录**，旧版可能保存了绝对路径。曲库也搬走时，在「设置 → 曲库目录」重新选择文件夹。若曲库就放在 exe 旁，可直接填 `曲库` 并刷新。
 
-v1.0.0 的附件是 `delta-harmonica-v1.0.0.exe`。已发布的 exe 不含后续源码修复，
-包括下文的曲库路径修复。要用这些修复，请按下方步骤运行源码。
-
-第一次打开时，程序会在 exe 旁边自动建一个「曲库」文件夹，并放进一首示例曲（小星星），
-所以**双击之后立刻就有东西可弹**。想弹别的曲子：进「内置社区分享库」页搜索下载，
-或者把自己的 `.mid` 文件丢进那个「曲库」文件夹里。
-
-如果 Windows 提示“未知发布者”或安全软件报警，请先核实文件来源。不能确认时不要运行。
+此版本没有数字签名。可在下载目录用 PowerShell 运行 `Get-FileHash .\delta-harmonica-v1.1.0.exe -Algorithm SHA256`，
+对照发布页的 `SHA256SUMS.txt`。如果来源不明、校验不符，或安全软件报警且未排除风险，请勿运行。
 
 **想看源码或改代码的**：
 
@@ -39,7 +39,7 @@ cd delta-harmonica
 
 ---
 
-## 运行
+## 从源码运行
 
 需要 Python 3.11 以上（实测 3.13 通过）。不需要安装任何第三方库。
 
@@ -113,12 +113,11 @@ python verify/redline_check.py --selftest  # 先证明检查器真的抓得到�
 
 ### 管理员权限
 
-原程序 exe 的 manifest 是 `requireAdministrator`；本程序通过 `run.bat` 自提权达到同一效果，  
-每次启动会弹一次系统 UAC。
+本项目的单文件 exe 默认使用当前账户权限，正常启动无需管理员权限。源码目录的 `run.bat` 会请求提权，
+用 `python -m hca.ui` 或 `启动-不提权.bat` 可直接以普通权限启动。
 
 - 提权改变的是进程完整性级别：管理员发的合成输入可以作用于普通权限窗口
 - 提权不改变事件性质：仍是 SendInput 合成输入，系统照样打标记
-- 提权不是伪装也不是规避，风险与旧版持平、没有新增
 - **仍未验证**：提权后按键在目标游戏里是否生效 —— 旧版也从未验证过这一点
 
 ---
@@ -128,12 +127,12 @@ python verify/redline_check.py --selftest  # 先证明检查器真的抓得到�
 | 层                            | 状态                      | 验证方式                               |
 | ---------------------------- | ----------------------- | ---------------------------------- |
 | 键位映射（可插拔）                    | 完成                      | 派生音域 46~~90 / 48~~85，与原程序实测值一致     |
-| MIDI 解析                      | 25/25 首逐条一致             | `verify/golden_regression.py`      |
-| 动作编译（音高 / 八度 / 按键建议）         | 25/25 一致，11,363 条动作逐条相同 | 同上，加 `--actions`                   |
+| MIDI 解析                      | 34/34 份输入与 v1.0.0 一致    | 对照两个发布版本的解析结果，详见[验收基准](#验收基准) |
+| 动作编译（音高 / 八度 / 按键建议）         | 与 v1.0.0 一致 | 连奏开启、关闭各逐条比对 16,901 条动作 |
 | 输入注入（SendInput / 空后端 / 光标归位） | 完成                      | 空跑实测计时误差 24ms                      |
 | 播放调度（暂停 / 变速 / 循环 / 任意位置开始）  | 完成                      | 支持 0.05 到 8 倍速                     |
 | 全局热键（自由条数，现按现录）              | 完成                      | 界面自检覆盖                             |
-| 图形界面                         | 完成                      | `python -m hca.ui --selftest`，47 项 |
+| 图形界面                         | 完成                      | v1.1.0 单文件 exe 自检 53 项通过 |
 | ABC 解析                       | 未实现（无样本，不写猜的）           | —                                  |
 
 ---
@@ -142,7 +141,7 @@ python verify/redline_check.py --selftest  # 先证明检查器真的抓得到�
 
 ### 图形界面
 
-双击 `run.bat` 打开（用 `pythonw` 启动，不弹黑框）。左侧是浮岛式侧边栏，  
+双击下载的 exe 打开。左侧是浮岛式侧边栏，
 页面包括演奏、收藏夹、热键、内置社区分享库、日志和设置。
 
 - **演奏页**：曲库列表、当前曲目、当前音与要按的键、可拖动的位置条（拖到哪就从哪开始弹）、  
@@ -154,10 +153,10 @@ python verify/redline_check.py --selftest  # 先证明检查器真的抓得到�
 
 ### 曲库管理
 
-在新版源码的「收藏夹 → 全部曲目」输入文件名或收藏夹名即可筛选，英文不分大小写。选中左侧某个收藏夹后可以在夹内继续搜。勾选「只看失效」可找出本次刷新时没找到文件的收藏记录。点「清除筛选」或在搜索框按 Esc 恢复列表。筛选会取消被隐藏条目的选中状态，不会改动磁盘文件。
+在「收藏夹 → 全部曲目」输入文件名或收藏夹名即可筛选，英文不分大小写。选中左侧某个收藏夹后可以在夹内继续搜。勾选「只看失效」可找出本次刷新时没找到文件的收藏记录。点「清除筛选」或在搜索框按 Esc 恢复列表。筛选会取消被隐藏条目的选中状态，不会改动磁盘文件。
 
 源码版默认读取项目上一级的 `曲库` 文件夹，exe 默认读取同级的 `曲库` 文件夹。
-在新版源码的「设置 → 曲库目录」里，填入相对路径后点「刷新」，程序会从项目根目录找文件，
+在「设置 → 曲库目录」里，填入相对路径后点「刷新」，程序会从 exe 所在目录（源码版为项目根目录）找文件，
 不受启动时工作目录的影响。也可以点「更换目录」选择绝对路径。输入框留空时会提示重新选择，
 不会去扫描启动目录。
 
@@ -278,25 +277,28 @@ python verify/web_conformance.py rec.json 动作表.json
 
 ## 验收基准
 
-用旧内核把 25 首曲子跑一遍，导出中间表示和全部动作（11,363 条）当基准，  
-存在 `.workbuddy/analysis/golden_scores.json` 和 `golden_actions.json`。  
-每完成一层就跑一次 `golden_regression.py`，**逐条比**而不是抽样。
+发布前用同一批 34 份本地输入对比 v1.0.0 和 v1.1.0 的解析结果及编译动作，连奏开启和关闭都逐条相同。未在真实游戏中验证输入。
 
-这个基准让"像不像"从主观判断变成了数字。
+另有一套旧内核生成的历史基准，共 25 份样本、11,363 条动作。复测时有 4 份按原文件名找不到，
+其余 21 份中有 10 份解析一致，这 10 份按当前默认连奏设置比对动作均有差异。
+v1.0.0 和 v1.1.0 在这项测试上的结果相同。历史对照仍未通过，不应把旧数据当作当前版本的通过数。
 
-注意：这些基准文件不在仓库里（`.workbuddy` 在上级目录），自己跑回归需要自备；  
-曲库路径可以用环境变量 `HCA_LIB_DIR` 指定。
+历史对照需要自备项目上级目录中的 `.workbuddy/analysis/golden_scores.json` 和 `golden_actions.json`，
+以及对应的曲库。曲库路径可用环境变量 `HCA_LIB_DIR` 指定。
 
 ---
 
 ## 打包 / 发布
 
-**零第三方依赖**，只用 Python 标准库，所以没有 requirements.txt。
+源码运行只用 Python 标准库。打包需要 PyInstaller，v1.1.0 使用 Windows x64、Python 3.13.15 和 PyInstaller 6.22.3。
 
-```bash
-pip install pyinstaller
-pyinstaller harmonica.spec      # 产出 dist/三角洲口琴自动演奏.exe
+```powershell
+python -m pip install pyinstaller==6.22.3
+python -m PyInstaller harmonica.spec
+(Start-Process -FilePath '.\dist\三角洲口琴自动演奏.exe' -ArgumentList '--selftest --out report.json' -WindowStyle Hidden -Wait -PassThru).ExitCode
 ```
+
+确认退出码为 0，并检查 `report.json` 中的版本号和 `ok`。自检使用临时配置和曲库，不注册全局热键，不发按键。
 
 两个容易踩的点，spec 里已经处理好了：
 
@@ -309,7 +311,7 @@ pyinstaller harmonica.spec      # 产出 dist/三角洲口琴自动演奏.exe
 提交到 Git 之前：`.gitignore` 已经排掉了 `hca.json`（本机配置，含私人曲库路径、收藏夹、  
 自定义热键）、`曲库/`、以及 `build/` `dist/`。别手动 `git add -f`。
 
-代码里不写死任何一台机器的绝对路径：曲库默认是相对路径 `../曲库`，启动脚本用  
+代码里不写死任何一台机器的绝对路径：源码曲库默认是 `../曲库`，exe 默认是 `曲库`。启动脚本用
 `%LOCALAPPDATA%` 找 Python，旧内核路径用环境变量 `HCA_LEGACY_PYC`。
 
 ---
@@ -318,12 +320,12 @@ pyinstaller harmonica.spec      # 产出 dist/三角洲口琴自动演奏.exe
 
 ```bash
 python verify/redline_check.py        # 底线：不改内存、不碰规避性质的 API
-python verify/golden_regression.py    # 正确性：解析层对旧内核逐条比
+python -m unittest discover -s verify -v
+python -m hca.ui --selftest --out report.json
+python verify/golden_regression.py --actions  # 需自备历史基准和对应输入，见上文
 ```
 
-这两条一条都不能省。前者守"不做危险的事"，后者守"做对的事"。
-
-改了界面、播放或热键相关的，再加一条（界面自检 47 项不覆盖这些）：
+缺少历史基准时请注明未验证的部分。改了界面、播放或热键相关的，再跑下面这组回归测试。
 
 ```bash
 python verify/fix_check.py
