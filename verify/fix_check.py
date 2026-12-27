@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""修复项的针对性验证 —— 自检 47 项不覆盖这些，改完必须单独跑。
+"""修复项的针对性验证 —— 界面自检不覆盖这些，改完必须单独跑。
 
 用法：
     python verify/fix_check.py
@@ -40,7 +40,9 @@ def main() -> int:
     # ★ 必须隔离配置文件：下面的 _remap_refs / _sync_settings 内部会 cfgmod.save()，
     #   用真实 hca.json 会把用户的收藏夹和设置覆盖掉（2026-10-13 踩过一次）。
     tmp = Path(tempfile.mkdtemp(prefix="hca_fixcheck_"))
-    app = App(dry=True, cfg_path=tmp / "hca.json")
+    cfg = cfgmod.load(tmp / "hca.json")
+    cfg["lib_dir"] = str(tmp / "曲库")
+    app = App(cfg=cfg, dry=True, cfg_path=tmp / "hca.json")
     app.update()
     print(f"（配置隔离在 {tmp}）")
 

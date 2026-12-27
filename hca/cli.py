@@ -50,7 +50,11 @@ def _summary(score) -> str:
 
 
 def main(argv=None) -> int:
-    cfg = cfgmod.load(CONFIG_PATH)
+    try:
+        cfg = cfgmod.load(CONFIG_PATH)
+    except OSError as exc:
+        print(f"无法读取或备份配置，原文件已保留。{CONFIG_PATH}（{exc}）", file=sys.stderr)
+        return 1
     ap = argparse.ArgumentParser(
         prog="三角洲口琴自动演奏", description="三角洲口琴自动演奏 —— 用真实键鼠事件驱动游戏",
         formatter_class=argparse.RawDescriptionHelpFormatter)

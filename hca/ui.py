@@ -3094,7 +3094,14 @@ def main(argv=None) -> int:
     if args.selftest:
         return selftest(args.out)
     try:
-        App().mainloop()
+        try:
+            cfg = cfgmod.load(CONFIG_PATH)
+        except OSError as exc:
+            from tkinter import messagebox
+            messagebox.showerror("无法读取或备份配置",
+                                 f"原配置已保留。请检查文件夹权限和可用空间后重试。\n{CONFIG_PATH}\n{exc}")
+            return 1
+        App(cfg=cfg).mainloop()
     except Exception:
         # pythonw 下 sys.stderr 是 None，崩溃会毫无痕迹（用户只看到"双击无反应"）。
         # 把完整堆栈落到程序目录的 crash.log，再弹一个系统对话框告知位置。

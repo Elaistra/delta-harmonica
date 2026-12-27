@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import sys
+from itertools import count
 from pathlib import Path
 
 # 打包成 exe 后，曲库放在 exe 自己旁边（"曲库"）；
@@ -76,27 +77,35 @@ def _coerce(cfg: dict) -> dict:
     return cfg
 
 
+def _backup_invalid(path: Path, raw: bytes) -> None:
+    # 用独占创建保留已有备份。写入失败时让调用方停止启动，避免关窗覆盖原件。
+    for i in count():
+        backup = path.with_name(path.name + (f".bad.{i}" if i else ".bad"))
+        try:
+            with backup.open("xb") as f:
+                f.write(raw)
+            return
+        except FileExistsError:
+            continue
+
+
 def load(path: Path) -> dict:
     cfg = dict(DEFAULT)
+    path = Path(path)
     try:
-        p = Path(path)
-        if p.is_file():
-            data = json.loads(p.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                # "slots" 是已废弃的旧键，放行一次给 ui 的迁移逻辑读，迁移完会删掉
-                cfg.update({k: v for k, v in data.items()
-                            if k in DEFAULT or k == "slots"})
-    except Exception:
-        # ★ 读不出来不能就这么算了：老版本直接返回一份纯默认值，用户随手点一首曲子
-        #   就会 save() 覆盖原文件 —— 收藏夹和热键无声无息全丢。留一份坏文件在旁边，
-        #   （至少还有救），并且这次先不自动覆盖。
-        try:
-            p = Path(path)
-            if p.is_file():
-                p.with_name(p.name + ".bad").write_bytes(p.read_bytes())
-        except Exception:
-            pass
+        raw = path.read_bytes()
+    except FileNotFoundError:
         return _coerce(cfg)
+    try:
+        # 直接交给 json 识别 Windows 编辑器写入的 BOM。
+        data = json.loads(raw)
+        if not isinstance(data, dict):
+            raise ValueError("配置顶层必须是对象")
+    except (ValueError, RecursionError):
+        _backup_invalid(path, raw)
+        return _coerce(cfg)
+    # "slots" 是已废弃的旧键，放行一次给 ui 的迁移逻辑读，迁移完会删掉
+    cfg.update({k: v for k, v in data.items() if k in DEFAULT or k == "slots"})
     return _coerce(cfg)
 
 
