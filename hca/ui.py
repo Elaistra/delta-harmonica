@@ -1026,10 +1026,25 @@ class App(tk.Tk):
         tk.Label(head, text="收藏夹", bg=t["card"], fg=t["ink"],
                  font=(t["font"], t["size_title"], "bold")).pack(side="left")
         PillButton(head, "刷新曲库", command=self.refresh_library).pack(side="right")
-        tk.Label(f, text="收藏夹存在程序配置里，不挪动 sings 里的文件；一首曲子可以同时进多个收藏夹。"
-                         "左栏选收藏夹，右栏显示里面的曲子——**双击曲目直接演奏**（重命名用 F2 / 右键）。",
+        tk.Label(f, text="一首曲目可加入多个收藏夹，原文件位置不变。双击演奏，右键管理。",
                  bg=t["card"], fg=t["ink_soft"],
                  font=(t["font"], t["size_sm"])).pack(anchor="w", pady=(2, SP["sm"]))
+
+        search = tk.Frame(f, bg=t["card"])
+        search.pack(fill="x", pady=(0, SP["sm"]))
+        self.fav_query = tk.StringVar(master=f)
+        self.fav_missing = tk.BooleanVar(master=f)
+        self._fav_index = {}
+        ttk.Label(search, text="搜曲名或收藏夹", style="Soft.TLabel").pack(side="left")
+        self.fav_search = ttk.Entry(search, textvariable=self.fav_query, width=18)
+        self.fav_search.pack(side="left", fill="x", expand=True, padx=SP["sm"])
+        self.fav_search.bind("<Escape>", lambda e: self._clear_fav_filter())
+        self.fav_missing_check = ttk.Checkbutton(search, text="只看失效",
+                                                 variable=self.fav_missing, command=self._filter_favorites)
+        self.fav_missing_check.pack(side="left")
+        self.fav_count = ttk.Label(search, style="Soft.TLabel")
+        self.fav_count.pack(side="left", padx=SP["sm"])
+        PillButton(search, "清除筛选", command=self._clear_fav_filter).pack(side="right")
 
         mid = tk.Frame(f, bg=t["card"])
         mid.pack(fill="both", expand=True)
@@ -1067,6 +1082,7 @@ class App(tk.Tk):
         self.fav_songs.bind("<F2>", lambda e: self.fav_rename_file())
         self.fav_songs.bind("<Delete>", lambda e: self.fav_delete_file())
         self.fav_songs.bind("<Button-3>", self._song_menu_fav)
+        self.fav_query.trace_add("write", lambda *_: self._filter_favorites())
 
         # ★ 底部按钮行先 pack（side=bottom），否则会被树挤出卡片
         btns = tk.Frame(f, bg=t["card"])
@@ -1107,43 +1123,65 @@ class App(tk.Tk):
         self._fav_reload_right()
 
     def _fav_reload_right(self):
-        try:
-            self.fav_songs.delete(*self.fav_songs.get_children())
-        except Exception:
-            return
-        if not self.fav_view:
-            names = {Path(f).name for f in self.files}
-            for f in self.files:
-                tags = "、".join(favmod.favorites_of(self._favs(), Path(f).name)) or "—"
-                self.fav_songs.insert("", "end", iid=f, values=(Path(f).stem, tags))
-            # ★ 一首曲子可以同时属于多个收藏夹，丢文件的那一栏如果按「曲名」直接
-            #   插，第二个收藏夹会撞重复 iid → TclError。而这里是在 __init__ 里跑的，
-            #   一炸就是双击没反应。先按曲名归并，收藏夹名用「、」连起来。
-            miss: dict[str, list[str]] = {}
-            for fav in self._favs():
-                for s in fav["songs"]:
-                    if s not in names:
-                        miss.setdefault(s, []).append(fav["name"])
-            for s, fnames in miss.items():
-                self.fav_songs.insert("", "end", iid=f"miss::{s}",
-                                      values=(f"{s}  ⚠ 文件不在了", "、".join(fnames)))
-        else:
-            try:
-                fav = favmod._find(self._favs(), self.fav_view)
-            except ValueError:
+        # 过滤只把条目从视图摘下。刷新时连同隐藏条目一起释放，避免重复 iid。
+        if self._fav_index:
+            self.fav_songs.delete(*self._fav_index)
+        self._fav_index.clear()
+        folders = {}
+        by_name = {}
+        favs = self._favs()
+        for fav in favs:
+            for name in fav["songs"]:
+                folders.setdefault(name, []).append(fav["name"])
+        for path in self.files:
+            by_name.setdefault(Path(path).name, path)
+
+        def add_row(name, path):
+            tags = "、".join(folders.get(name, []))
+            iid = path or f"miss::{name}"
+            title = Path(name).stem if path else f"{name}  ⚠ 文件不在了"
+            self.fav_songs.insert("", "end", iid=iid, values=(title, tags or "—"))
+            self._fav_index[iid] = (name.casefold(), tags.casefold())
+
+        if self.fav_view:
+            current = next((f for f in favs if f["name"] == self.fav_view), None)
+            if current:
+                for name in current["songs"]:
+                    add_row(name, by_name.get(name))
+            else:
                 self.fav_view = ""
-                return
-            names = {Path(f).name for f in self.files}
-            for s in fav["songs"]:
-                if s in names:
-                    for f in self.files:
-                        if Path(f).name == s:
-                            self.fav_songs.insert("", "end", iid=f,
-                                                  values=(Path(f).stem, ""))
-                            break
-                else:
-                    self.fav_songs.insert("", "end", iid=f"miss::{s}",
-                                          values=(f"{s}  ⚠ 文件不在了", ""))
+        if not self.fav_view:
+            for path in self.files:
+                add_row(Path(path).name, path)
+            for name in folders:
+                if name not in by_name:
+                    add_row(name, None)
+        self._filter_favorites()
+
+    def _filter_favorites(self):
+        query = self.fav_query.get().strip().casefold()
+        missing = self.fav_missing.get()
+        matches = [iid for iid, (name, tags) in self._fav_index.items()
+                   if (not missing or iid.startswith("miss::")) and (query in name or query in tags)]
+        tree = self.fav_songs
+        visible = set(matches)
+        # Treeview 会保留已隐藏行的选中状态，不能让它们参加批量操作。
+        hidden = [iid for iid in tree.selection() if iid not in visible]
+        if hidden:
+            tree.selection_remove(*hidden)
+        if tree.focus() not in visible:
+            tree.focus("")
+        tree.set_children("", *matches)
+        if not matches and (query or missing):
+            label = "没有匹配项"
+        else:
+            label = f"{len(matches)} / {len(self._fav_index)} 首"
+        self.fav_count.configure(text=label)
+
+    def _clear_fav_filter(self):
+        self.fav_missing.set(False)
+        self.fav_query.set("")
+        self.fav_search.focus_set()
 
     def _fav_sel_paths(self) -> list[str]:
         """右栏选中的**真实文件**路径（缺文件的行自动忽略）。"""
@@ -2746,7 +2784,7 @@ class App(tk.Tk):
                 except Exception:
                     pass
                 if isinstance(w, (tk.Entry, tk.Spinbox, tk.Text, tk.Listbox,
-                                  ttk.Entry, ttk.Spinbox, ttk.Combobox, ttk.Treeview)):
+                                  ttk.Entry, ttk.Spinbox, ttk.Combobox, ttk.Treeview, ttk.Checkbutton)):
                     return None                         # 输入框 / 列表自己要用
             fn()
             return "break"
